@@ -41,7 +41,7 @@ jobs:
           app="$RUNNER_TEMP/levyra-ios-build/Build/Products/Release-iphoneos/Levyra.app"
           executable="$app/Levyra"
           test -x "$executable"
-          xcrun lipo -verify_arch arm64 "$executable"
+          xcrun lipo "$executable" -verify_arch arm64
           platform=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$app/Info.plist")
           test "$platform" = iPhoneOS
 
