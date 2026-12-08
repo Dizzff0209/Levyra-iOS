@@ -223,9 +223,13 @@ final class PlaybackModel: ObservableObject {
         if canGoNext {
             next()
         } else {
-            pause()
-            player.seek(to: .zero)
+            pauseAndRewind()
         }
+    }
+
+    private func pauseAndRewind() {
+        pause()
+        player.seek(to: .zero)
     }
 
     private func failPlayback() {
@@ -275,8 +279,11 @@ final class PlaybackModel: ObservableObject {
                 if self.queue.upcoming.count == queuedBefore { self.radioExhausted = true }
                 if self.advanceAfterRadio {
                     self.advanceAfterRadio = false
-                    if self.queue.upcoming.isEmpty { self.pause(); self.player.seek(to: .zero) }
-                    else { self.next() }
+                    if self.queue.upcoming.isEmpty {
+                        self.pauseAndRewind()
+                    } else {
+                        self.next()
+                    }
                 }
                 self.publishNowPlaying()
             } catch {
@@ -285,8 +292,7 @@ final class PlaybackModel: ObservableObject {
                 self.loadingRadio = false
                 self.radioError = CatalogError.unavailable.localizedDescription
                 if self.advanceAfterRadio {
-                    self.pause()
-                    self.player.seek(to: .zero)
+                    self.pauseAndRewind()
                 }
             }
         }
