@@ -1,0 +1,64 @@
+name: Build iOS IPA for Sideloadly
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Test the catalog and radio queue
+        shell: bash
+        run: |
+          swiftc ios/Levyra/CatalogTrack.swift ios/Tests/main.swift -o "$RUNNER_TEMP/levyra-ios-tests"
+          "$RUNNER_TEMP/levyra-ios-tests"
+
+      - name: Build the unsigned iPhone app
+        shell: bash
+        run: |
+          xcodebuild -version
+          xcodebuild \
+            -project ios/Levyra.xcodeproj \
+            -scheme Levyra \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/levyra-ios-build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Verify and package the IPA
+        shell: bash
+        run: |
+          app="$RUNNER_TEMP/levyra-ios-build/Build/Products/Release-iphoneos/Levyra.app"
+          executable="$app/Levyra"
+          test -x "$executable"
+          xcrun lipo -verify_arch arm64 "$executable"
+          platform=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$app/Info.plist")
+          test "$platform" = iPhoneOS
+
+          staging="$(mktemp -d "$RUNNER_TEMP/levyra-ipa.XXXXXX")"
+          output="$RUNNER_TEMP/levyra-ipa-output"
+          mkdir -p "$staging/Payload" "$output"
+          /usr/bin/ditto "$app" "$staging/Payload/Levyra.app"
+          ipa="$output/Levyra-unsigned.ipa"
+          /usr/bin/ditto -c -k --keepParent "$staging/Payload" "$ipa"
+          /usr/bin/unzip -tq "$ipa"
+          /usr/bin/unzip -p "$ipa" Payload/Levyra.app/Info.plist > "$staging/Info.plist"
+          /usr/bin/cmp "$app/Info.plist" "$staging/Info.plist"
+
+      - name: Upload the unsigned IPA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Levyra-iOS-Sideloadly
+          path: ${{ runner.temp }}/levyra-ipa-output/Levyra-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
