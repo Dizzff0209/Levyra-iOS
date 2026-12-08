@@ -79,7 +79,7 @@ final class PlaybackModel: ObservableObject {
         } catch {
             guard catalogID == id, !Task.isCancelled else { return }
             tracks = []
-            catalogError = CatalogError.unavailable.localizedDescription
+            catalogError = (error as? CatalogError ?? .unavailable).localizedDescription
         }
     }
 
@@ -290,7 +290,7 @@ final class PlaybackModel: ObservableObject {
                 guard let self, self.radioID == id, !Task.isCancelled else { return }
                 self.radioTask = nil
                 self.loadingRadio = false
-                self.radioError = CatalogError.unavailable.localizedDescription
+                self.radioError = (error as? CatalogError ?? .unavailable).localizedDescription
                 if self.advanceAfterRadio {
                     self.pauseAndRewind()
                 }

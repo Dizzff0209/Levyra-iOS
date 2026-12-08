@@ -6,6 +6,7 @@ func track(_ id: String, genre: String = "Electronic", mood: String = "Cool",
     {
       "id": "\(id)", "title": "Track", "user": { "name": "Artist" },
       "genre": "\(genre)", "mood": "\(mood)", "duration": 180, "is_streamable": true,
+      "artwork": { "150x150": "https://creatornode.audius.co/artwork.jpg", "480x480": null, "mirrors": ["https://creatornode.audius.co"] },
       "is_stream_gated": \(gated), "stream_conditions": \(conditions ? "{}" : "null")
     }
     """
@@ -13,6 +14,7 @@ func track(_ id: String, genre: String = "Electronic", mood: String = "Cool",
 }
 
 let seed = try track("A1")
+precondition(seed.artworkURL?.absoluteString == "https://creatornode.audius.co/artwork.jpg")
 let genreMatch = try track("B2", mood: "Lively")
 let closeMatch = try track("C3")
 let different = try track("D4", genre: "Rock")

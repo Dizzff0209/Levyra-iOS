@@ -1,11 +1,12 @@
 import Foundation
 
 enum CatalogError: LocalizedError {
-    case unavailable, cannotPlay
+    case unavailable, invalidResponse, cannotPlay
 
     var errorDescription: String? {
         switch self {
         case .unavailable: return String(localized: "Audius is unavailable. Try again.")
+        case .invalidResponse: return String(localized: "Audius returned music data that could not be read.")
         case .cannotPlay: return String(localized: "This track could not be played. Try the next track.")
         }
     }
@@ -95,7 +96,11 @@ struct AudiusCatalog {
     private func tracks(path: String, items: [URLQueryItem]) async throws -> [CatalogTrack] {
         let url = try endpoint(path, items: items + [URLQueryItem(name: "limit", value: String(RadioQueue.limit))])
         let data = try await read(url, mimeTypes: ["application/json"], limit: 1024 * 1024)
-        return try JSONDecoder().decode(TrackPage.self, from: data).data
+        do {
+            return try JSONDecoder().decode(TrackPage.self, from: data).data
+        } catch is DecodingError {
+            throw CatalogError.invalidResponse
+        }
     }
 
     private func read(_ url: URL, mimeTypes: Set<String>, limit: Int) async throws -> Data {

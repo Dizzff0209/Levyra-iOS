@@ -23,6 +23,14 @@ struct CatalogTrack: Decodable, Identifiable, Sendable {
         let name: String
     }
 
+    private struct Artwork: Decodable {
+        let thumbnail: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case thumbnail = "150x150"
+        }
+    }
+
     init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         id = try fields.decode(String.self, forKey: .id)
@@ -31,8 +39,8 @@ struct CatalogTrack: Decodable, Identifiable, Sendable {
         mood = try fields.decodeIfPresent(String.self, forKey: .mood)
         duration = try fields.decode(Int.self, forKey: .duration)
         artist = try fields.decode(Artist.self, forKey: .user).name
-        let artwork = try fields.decodeIfPresent([String: String?].self, forKey: .artwork)
-        artworkURL = artwork.flatMap { $0["150x150"] ?? nil }.flatMap { URL(string: $0) }
+        let artwork = try? fields.decode(Artwork.self, forKey: .artwork)
+        artworkURL = artwork.flatMap { $0.thumbnail }.flatMap { URL(string: $0) }
         let streamable = try fields.decodeIfPresent(Bool.self, forKey: .isStreamable)
         let gated = try fields.decodeIfPresent(Bool.self, forKey: .isStreamGated)
         let unlisted = try fields.decodeIfPresent(Bool.self, forKey: .isUnlisted)
