@@ -9,8 +9,10 @@ on:
         default: macos-15-intel
         options:
           - macos-15-intel
+          - macos-15
           - macos-26
           - macos-26-intel
+          - xcode-27
 
 permissions:
   contents: read
