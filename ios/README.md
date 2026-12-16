@@ -1,8 +1,8 @@
 # Levyra trên iPhone
 
-Target SwiftUI cho iOS 16 trở lên, sử dụng danh mục công khai của Audius. Có thể tìm bài hát và nghệ sĩ, phát các bản nhạc công khai, xem hàng đợi và bật **Tự phát bài tương tự** để nối các bài cùng thể loại. Nếu có dữ liệu tâm trạng, Radio ưu tiên các bài trùng cả thể loại và tâm trạng. Ứng dụng dùng AVPlayer, có điều khiển trên màn hình khóa và đã khai báo chế độ phát nền.
+Target SwiftUI cho iOS 16 trở lên, dùng danh mục YouTube Music và kết nối trực tiếp từ iPhone. Có thể tìm bài theo tên hoặc nghệ sĩ, mở bài trên trang khám phá và bật **Tự phát bài tương tự** để nối hàng đợi từ Song Radio của bài đã chọn. Ứng dụng dùng AVPlayer, có điều khiển trên màn hình khóa và đã khai báo chế độ phát nền.
 
-Audius không yêu cầu tài khoản hoặc thuê bao để nghe các bản nhạc công khai trong app. Danh mục Audius khác trên bản Levyra Android và Desktop. API phát công khai cung cấp MP3, nên bản này dùng luồng MP3 nhà cung cấp trả về.
+Ứng dụng dùng phiên khách để tìm và phát các bài có luồng phát công khai. Trình phát ưu tiên luồng AAC/M4A khả dụng có bitrate cao nhất trong các định dạng tương thích được kiểm tra. Khả năng phát từng bài tùy vào khu vực và luồng YouTube cung cấp.
 
 ## Chạy trên iPhone
 
@@ -27,7 +27,7 @@ Từ thư mục `ios`, kiểm tra build mà không cần ký và chạy kiểm t
 
 ```bash
 xcodebuild -project Levyra.xcodeproj -scheme Levyra -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-swiftc Levyra/CatalogTrack.swift Tests/main.swift -o /tmp/levyra-ios-tests && /tmp/levyra-ios-tests
+swiftc Levyra/CatalogTrack.swift Levyra/YouTubeMusicMetadata.swift Levyra/HallReverb.swift Tests/main.swift -o /tmp/levyra-ios-tests && /tmp/levyra-ios-tests
 ```
 
 Trên iPhone, tìm một bài công khai, phát bài và mở **Hàng đợi**. Kiểm tra Next khi Radio đang tìm bài, chuyển sang một bài khác rồi kiểm tra lại hàng đợi, và khóa màn hình để kiểm tra phát nền cùng các nút điều khiển.

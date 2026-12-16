@@ -12,19 +12,29 @@ final class PlaybackModel: ObservableObject {
     @Published private(set) var loadingRadio = false
     @Published private(set) var wantsPlayback = false
     @Published private(set) var radioEnabled = UserDefaults.standard.object(forKey: "songRadioEnabled") as? Bool ?? true
+    @Published private(set) var hallEnabled = UserDefaults.standard.bool(forKey: "concertHallEnabled")
+    @Published private(set) var hallUnavailable = false
     @Published private(set) var catalogError: String?
     @Published private(set) var playbackError: String?
     @Published private(set) var radioError: String?
+    @Published private(set) var listeningMixes: [ListeningMix] = []
 
-    private let catalog = AudiusCatalog()
+    private let catalog = YouTubeMusicCatalog()
     private let player = AVPlayer()
+    private var listeningHistory: [ListeningEntry] = []
+    private var listeningObserver: Any?
+    private var listeningSeconds = 0.0
+    private var listeningPosition: Double?
+    private var recordedListening = false
+    private var playlistIDs: Set<String> = []
     private var loadTask: Task<Void, Never>?
+    private var hallTask: Task<Void, Never>?
     private var radioTask: Task<Void, Never>?
     private var loadID = UUID()
     private var radioID = UUID()
     private var catalogID = UUID()
     private var seed: CatalogTrack?
-    private var radioOffset = 0
+    private var radioContinuation: String?
     private var radioExhausted = false
     private var advanceAfterRadio = false
     private var itemObservers: [NSObjectProtocol] = []
@@ -34,6 +44,16 @@ final class PlaybackModel: ObservableObject {
     private var remoteCommands: [(MPRemoteCommand, Any)] = []
 
     init() {
+        if let history = UserDefaults.standard.data(forKey: "listeningHistory"),
+           let decoded = try? JSONDecoder().decode([ListeningEntry].self, from: history) {
+            listeningHistory = Array(decoded.prefix(200))
+            listeningMixes = MusicTaste.mixes(listeningHistory)
+        }
+        listeningObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 600), queue: .main) {
+            [weak self] time in
+            let seconds = time.seconds
+            Task { @MainActor [weak self] in self?.recordListening(at: seconds) }
+        }
         let commands = MPRemoteCommandCenter.shared()
         remoteCommands = [
             addCommand(commands.playCommand, action: { $0.resume() }),
@@ -54,7 +74,9 @@ final class PlaybackModel: ObservableObject {
     }
 
     deinit {
+        if let listeningObserver { player.removeTimeObserver(listeningObserver) }
         loadTask?.cancel()
+        hallTask?.cancel()
         radioTask?.cancel()
         itemObservers.forEach { NotificationCenter.default.removeObserver($0) }
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
@@ -62,7 +84,7 @@ final class PlaybackModel: ObservableObject {
     }
 
     var canGoNext: Bool {
-        !queue.upcoming.isEmpty || (radioEnabled && !radioExhausted && seed?.genre?.isEmpty == false)
+        !queue.upcoming.isEmpty || (radioEnabled && !radioExhausted && seed != nil)
     }
 
     func search(_ query: String) async {
@@ -74,8 +96,7 @@ final class PlaybackModel: ObservableObject {
         do {
             let found = try await catalog.discover(query: query)
             guard catalogID == id, !Task.isCancelled else { return }
-            var seen = Set<String>()
-            tracks = found.filter { $0.isPlayable && seen.insert($0.id).inserted }
+            tracks = found
         } catch {
             guard catalogID == id, !Task.isCancelled else { return }
             tracks = []
@@ -84,7 +105,14 @@ final class PlaybackModel: ObservableObject {
     }
 
     func play(_ track: CatalogTrack) {
+        play(track, in: [])
+    }
+
+    func play(_ track: CatalogTrack, in playlist: [CatalogTrack]) {
         queue.select(track)
+        let related = playlist.contains(where: { $0.id == track.id }) ? MusicTaste.rank(playlist, seed: track) : []
+        queue.append(related, seed: track)
+        playlistIDs = Set(queue.upcoming.map(\.id))
         seed = track
         resetRadio()
         start(track)
@@ -100,7 +128,7 @@ final class PlaybackModel: ObservableObject {
             seed = queue.current
             refillRadio()
         } else {
-            queue.removeUpcoming()
+            queue.removeUpcoming(except: playlistIDs)
             if wasWaitingToAdvance { finishTrack() }
         }
         publishNowPlaying()
@@ -108,6 +136,62 @@ final class PlaybackModel: ObservableObject {
 
     func retryRadio() {
         refillRadio()
+    }
+
+    func musicStyles() async throws -> [MusicStyle] {
+        try await catalog.musicStyles()
+    }
+
+    func styleTracks(_ style: MusicStyle) async throws -> [CatalogTrack] {
+        try await catalog.discover(style: style)
+    }
+
+    func tasteAdditions(to heard: [CatalogTrack]) async throws -> [CatalogTrack] {
+        guard let seed = heard.first else { return [] }
+        let candidates: [CatalogTrack]
+        if let title = seed.musicStyle, let id = seed.musicStyleID {
+            candidates = try await catalog.discover(style: MusicStyle(title: title, id: id))
+        } else {
+            candidates = try await catalog.related(seed: seed, continuation: nil).tracks
+        }
+        let known = Set(heard.map(\.id))
+        return Array(MusicTaste.rank(candidates.filter { !known.contains($0.id) }, seed: seed).prefix(20))
+    }
+
+    private func recordListening(at position: Double) {
+        guard player.timeControlStatus == .playing, position.isFinite,
+              let track = queue.current, !recordedListening else {
+            listeningPosition = nil
+            return
+        }
+        defer { listeningPosition = position }
+        guard let previous = listeningPosition else { return }
+        let progress = position - previous
+        if (0...2.5).contains(progress) { listeningSeconds += progress }
+        let duration = player.currentItem?.duration.seconds ?? 0
+        let threshold = duration.isFinite && duration > 0 ? min(20, max(2, duration / 2)) : 20
+        guard listeningSeconds >= threshold else { return }
+        recordedListening = true
+        let prior = listeningHistory.first { $0.track.id == track.id }
+        var remembered = track
+        if track.musicStyle == nil {
+            remembered.musicStyle = prior?.track.musicStyle
+            remembered.musicStyleID = prior?.track.musicStyleID
+        }
+        listeningHistory.removeAll { $0.track.id == track.id }
+        listeningHistory.insert(ListeningEntry(track: remembered, plays: min(prior?.plays ?? 0, 999_999) + 1), at: 0)
+        if listeningHistory.count > 200 { listeningHistory.removeLast() }
+        listeningMixes = MusicTaste.mixes(listeningHistory)
+        if let data = try? JSONEncoder().encode(listeningHistory) {
+            UserDefaults.standard.set(data, forKey: "listeningHistory")
+        }
+    }
+
+    func setHallEnabled(_ enabled: Bool) {
+        guard hallEnabled != enabled else { return }
+        hallEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "concertHallEnabled")
+        updateHall()
     }
 
     func toggle() { wantsPlayback ? pause() : resume() }
@@ -143,13 +227,6 @@ final class PlaybackModel: ObservableObject {
         }
     }
 
-    func playUpcoming(_ track: CatalogTrack) {
-        guard let selected = queue.chooseUpcoming(id: track.id) else { return }
-        advanceAfterRadio = false
-        start(selected)
-        refillRadio()
-    }
-
     func previous() {
         guard let track = queue.rewind() else { return }
         advanceAfterRadio = false
@@ -159,6 +236,9 @@ final class PlaybackModel: ObservableObject {
     private func start(_ track: CatalogTrack) {
         loadTask?.cancel()
         clearItem()
+        listeningPosition = nil
+        listeningSeconds = 0
+        recordedListening = false
         let id = UUID()
         loadID = id
         resumeAfterInterruption = false
@@ -176,6 +256,7 @@ final class PlaybackModel: ObservableObject {
                 self.observe(item, loadID: id)
                 self.player.replaceCurrentItem(with: item)
                 if self.wantsPlayback { self.playCurrentItem() }
+                self.updateHall()
             } catch {
                 guard let self, self.loadID == id, !Task.isCancelled else { return }
                 self.failPlayback()
@@ -189,7 +270,9 @@ final class PlaybackModel: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, self.loadID == loadID else { return }
                 switch status {
-                case .readyToPlay: self.loadingTrack = false
+                case .readyToPlay:
+                    self.loadingTrack = false
+                    self.publishNowPlaying()
                 case .failed: self.failPlayback()
                 default: break
                 }
@@ -240,6 +323,9 @@ final class PlaybackModel: ObservableObject {
     }
 
     private func clearItem() {
+        hallTask?.cancel()
+        hallTask = nil
+        hallUnavailable = false
         itemStatus = nil
         itemObservers.forEach { NotificationCenter.default.removeObserver($0) }
         itemObservers.removeAll()
@@ -247,11 +333,31 @@ final class PlaybackModel: ObservableObject {
         player.replaceCurrentItem(with: nil)
     }
 
+    private func updateHall() {
+        hallTask?.cancel()
+        hallTask = nil
+        hallUnavailable = false
+        guard let item = player.currentItem else { return }
+        guard hallEnabled else {
+            item.audioMix = nil
+            return
+        }
+        let asset = item.asset
+        hallTask = Task { [weak self, weak item] in
+            let track = try? await asset.loadTracks(withMediaType: .audio).first
+            guard let self, let item, self.player.currentItem === item, !Task.isCancelled else { return }
+            let mix = track.flatMap(HallAudioMix.make(track:))
+            item.audioMix = mix
+            self.hallUnavailable = mix == nil
+            self.hallTask = nil
+        }
+    }
+
     private func resetRadio() {
         radioTask?.cancel()
         radioTask = nil
         radioID = UUID()
-        radioOffset = 0
+        radioContinuation = nil
         radioExhausted = false
         advanceAfterRadio = false
         loadingRadio = false
@@ -260,22 +366,31 @@ final class PlaybackModel: ObservableObject {
 
     private func refillRadio() {
         guard radioTask == nil, radioEnabled, !radioExhausted,
-              queue.upcoming.count < 4, let seed, let genre = seed.genre, !genre.isEmpty else { return }
+              queue.upcoming.count < 4, let seed else { return }
         loadingRadio = true
         radioError = nil
         let id = radioID
-        let offset = radioOffset
+        let initialContinuation = radioContinuation
+        let known = Set((queue.history + queue.upcoming + [seed, queue.current ?? seed]).map(\.id))
         let catalog = self.catalog
         radioTask = Task { [weak self] in
             do {
-                let candidates = try await catalog.related(genre: genre, offset: offset)
+                var continuation = initialContinuation
+                var candidates: [CatalogTrack] = []
+                for _ in 0..<3 {
+                    let page = try await catalog.related(seed: seed, continuation: continuation)
+                    let next = page.continuation == continuation ? nil : page.continuation
+                    continuation = next
+                    candidates = MusicTaste.rank(page.tracks.filter { !known.contains($0.id) }, seed: seed)
+                    if !candidates.isEmpty || next == nil { break }
+                }
                 guard let self, self.radioID == id, !Task.isCancelled else { return }
                 self.radioTask = nil
                 self.loadingRadio = false
-                self.radioOffset += candidates.count
-                self.radioExhausted = candidates.count < RadioQueue.limit
+                self.radioContinuation = continuation
+                self.radioExhausted = continuation == nil
                 let queuedBefore = self.queue.upcoming.count
-                self.queue.append(candidates, matching: seed)
+                self.queue.append(candidates, seed: seed)
                 if self.queue.upcoming.count == queuedBefore { self.radioExhausted = true }
                 if self.advanceAfterRadio {
                     self.advanceAfterRadio = false
@@ -334,12 +449,17 @@ final class PlaybackModel: ObservableObject {
             return
         }
         let elapsed = player.currentTime().seconds
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+        var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
             MPMediaItemPropertyArtist: track.artist,
-            MPMediaItemPropertyPlaybackDuration: track.duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed.isFinite ? max(0, elapsed) : 0,
             MPNowPlayingInfoPropertyPlaybackRate: wantsPlayback ? 1 : 0
         ]
+        if let duration = player.currentItem?.duration.seconds, duration.isFinite, duration > 0 {
+            info[MPMediaItemPropertyPlaybackDuration] = duration
+        } else if let duration = track.duration {
+            info[MPMediaItemPropertyPlaybackDuration] = duration
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 }

@@ -15,10 +15,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test the catalog and radio queue
+      - name: Test the catalog, radio queue and concert hall
         shell: bash
         run: |
-          swiftc ios/Levyra/CatalogTrack.swift ios/Tests/main.swift -o "$RUNNER_TEMP/levyra-ios-tests"
+          swiftc ios/Levyra/CatalogTrack.swift ios/Levyra/YouTubeMusicMetadata.swift ios/Levyra/HallReverb.swift ios/Tests/main.swift -o "$RUNNER_TEMP/levyra-ios-tests"
           "$RUNNER_TEMP/levyra-ios-tests"
 
       - name: Build the unsigned iPhone app

@@ -35,7 +35,7 @@
         A00000000000000000000003 = {
             isa = PBXSourcesBuildPhase;
             buildActionMask = 2147483647;
-            files = (A00000000000000000000010, A00000000000000000000011, A00000000000000000000012, A00000000000000000000013);
+            files = (A00000000000000000000010, A00000000000000000000011, A00000000000000000000012, A00000000000000000000013, A0000000000000000000001C, A0000000000000000000001E, A00000000000000000000020);
             runOnlyForDeploymentPostprocessing = 0;
         };
         A00000000000000000000004 = {
@@ -56,7 +56,8 @@
                 A00000000000000000000009, A0000000000000000000000A,
                 A0000000000000000000000B, A0000000000000000000000C,
                 A0000000000000000000000D, A0000000000000000000000E,
-                A0000000000000000000000F, A0000000000000000000001A
+                A0000000000000000000000F, A0000000000000000000001A, A0000000000000000000001B,
+                A0000000000000000000001D, A0000000000000000000001F
             );
             sourceTree = "<group>";
         };
@@ -65,7 +66,7 @@
         A00000000000000000000009 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevyraApp.swift; sourceTree = "<group>"; };
         A0000000000000000000000A = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackModel.swift; sourceTree = "<group>"; };
         A0000000000000000000000B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogTrack.swift; sourceTree = "<group>"; };
-        A0000000000000000000000C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudiusCatalog.swift; sourceTree = "<group>"; };
+        A0000000000000000000000C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeMusicCatalog.swift; sourceTree = "<group>"; };
         A0000000000000000000000D = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
         A0000000000000000000000E = { isa = PBXVariantGroup; name = Localizable.strings; children = (A00000000000000000000018, A00000000000000000000019); sourceTree = "<group>"; };
         A0000000000000000000000F = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -78,6 +79,12 @@
         A00000000000000000000018 = { isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
         A00000000000000000000019 = { isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = vi; path = vi.lproj/Localizable.strings; sourceTree = "<group>"; };
         A0000000000000000000001A = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Levyra.xcconfig; sourceTree = "<group>"; };
+        A0000000000000000000001B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeMusicMetadata.swift; sourceTree = "<group>"; };
+        A0000000000000000000001C = { isa = PBXBuildFile; fileRef = A0000000000000000000001B; };
+        A0000000000000000000001D = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallReverb.swift; sourceTree = "<group>"; };
+        A0000000000000000000001E = { isa = PBXBuildFile; fileRef = A0000000000000000000001D; };
+        A0000000000000000000001F = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallAudioMix.swift; sourceTree = "<group>"; };
+        A00000000000000000000020 = { isa = PBXBuildFile; fileRef = A0000000000000000000001F; };
         A00000000000000000000021 = {
             isa = XCConfigurationList;
             buildConfigurations = (A00000000000000000000023, A00000000000000000000024);

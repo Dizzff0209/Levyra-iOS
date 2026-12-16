@@ -1,3 +1,8 @@
-"Audius is unavailable. Try again." = "Audius is unavailable. Try again.";
-"Audius returned music data that could not be read." = "Audius returned music data that could not be read.";
-"This track could not be played. Try the next track." = "This track could not be played. Try the next track.";
+"YouTube Music is unavailable. Try again." = "YouTube Music is unavailable. Try again.";
+"YouTube Music returned data that could not be read." = "YouTube Music returned data that could not be read.";
+"No compatible audio stream was available for this track." = "No compatible audio stream was available for this track.";
+"Concert hall" = "Concert hall";
+"Sound effects" = "Sound effects";
+"Music styles" = "Music styles";
+"Mixes from your listening" = "Mixes from your listening";
+"Concert hall is unavailable for this track." = "Concert hall is unavailable for this track.";
